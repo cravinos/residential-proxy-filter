@@ -17,7 +17,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from proxy_filter import classify, parse_proxy, test_proxy
+from proxy_filter import PROBES_MAX, classify, parse_proxy, test_proxy
 
 
 MONO_FONT = ("Menlo", 10) if sys.platform == "darwin" else ("Consolas", 10)
@@ -93,17 +93,25 @@ class App:
         self.timeout_var = tk.IntVar(value=10)
         ttk.Spinbox(settings, from_=1, to=120, textvariable=self.timeout_var, width=6).grid(row=0, column=3, sticky="w")
 
-        ttk.Label(settings, text="Country code:").grid(row=0, column=4, sticky="e", padx=(14, 4))
-        self.country_var = tk.StringVar(value="")
-        ttk.Entry(settings, textvariable=self.country_var, width=6).grid(row=0, column=5, sticky="w")
+        ttk.Label(settings, text=f"Probes (1-{PROBES_MAX}):").grid(row=0, column=4, sticky="e", padx=(14, 4))
+        self.probes_var = tk.IntVar(value=PROBES_MAX)
+        ttk.Spinbox(settings, from_=1, to=PROBES_MAX, textvariable=self.probes_var, width=6).grid(row=0, column=5, sticky="w")
 
-        ttk.Label(settings, text="Max latency (ms):").grid(row=0, column=6, sticky="e", padx=(14, 4))
+        ttk.Label(settings, text="Country code:").grid(row=1, column=0, sticky="e", padx=4, pady=6)
+        self.country_var = tk.StringVar(value="")
+        ttk.Entry(settings, textvariable=self.country_var, width=6).grid(row=1, column=1, sticky="w")
+
+        ttk.Label(settings, text="Max latency (ms):").grid(row=1, column=2, sticky="e", padx=(14, 4))
         self.maxlat_var = tk.StringVar(value="")
-        ttk.Entry(settings, textvariable=self.maxlat_var, width=8).grid(row=0, column=7, sticky="w")
+        ttk.Entry(settings, textvariable=self.maxlat_var, width=8).grid(row=1, column=3, sticky="w")
+
+        ttk.Label(settings, text="Min success (%):").grid(row=1, column=4, sticky="e", padx=(14, 4))
+        self.min_success_var = tk.StringVar(value="")
+        ttk.Entry(settings, textvariable=self.min_success_var, width=6).grid(row=1, column=5, sticky="w")
 
         self.no_mobile_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(settings, text="Exclude mobile carriers",
-                        variable=self.no_mobile_var).grid(row=0, column=8, sticky="w", padx=(20, 4))
+                        variable=self.no_mobile_var).grid(row=1, column=6, sticky="w", padx=(20, 4), columnspan=2)
 
         # ---- Action row ----
         actions = ttk.Frame(self.root)
@@ -215,6 +223,19 @@ class App:
                 messagebox.showerror("Invalid setting", "Max latency must be an integer (ms).")
                 return
 
+        min_success = 0.0
+        if self.min_success_var.get().strip():
+            try:
+                v = float(self.min_success_var.get().strip())
+                min_success = v / 100.0 if v > 1 else v
+                if not 0 <= min_success <= 1:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Invalid setting", "Min success must be a percent (0-100) or a fraction (0-1).")
+                return
+
+        probes = max(1, min(int(self.probes_var.get()), PROBES_MAX))
+
         self.cancel_event.clear()
         self.results, self.kept, self.rejected, self.report = [], [], [], []
         self.progress.configure(value=0, maximum=len(proxies))
@@ -222,7 +243,7 @@ class App:
         self.log_text.delete("1.0", "end")
         self.log_text.configure(state="disabled")
 
-        self._log(f"Loaded {len(proxies)} proxies. Starting tests…", "info")
+        self._log(f"Loaded {len(proxies)} proxies. Starting tests (probes={probes})…", "info")
         self._set_running(True)
         self.save_btn.configure(state="disabled")
         self.copy_btn.configure(state="disabled")
@@ -231,8 +252,10 @@ class App:
         opts = {
             "threads": int(self.threads_var.get()),
             "timeout": int(self.timeout_var.get()),
+            "probes": probes,
             "country": country,
             "max_latency": max_latency,
+            "min_success": min_success,
             "allow_mobile": not self.no_mobile_var.get(),
         }
 
@@ -249,7 +272,8 @@ class App:
         completed = 0
         total = len(proxies)
         self.executor = concurrent.futures.ThreadPoolExecutor(max_workers=opts["threads"])
-        futs = {self.executor.submit(test_proxy, p, opts["timeout"]): p for p in proxies}
+        futs = {self.executor.submit(test_proxy, p, opts["timeout"], opts["probes"]): p
+                for p in proxies}
         try:
             for fut in concurrent.futures.as_completed(futs):
                 if self.cancel_event.is_set():
@@ -286,9 +310,15 @@ class App:
 
         if not res["ok"]:
             entry["reason"] = res["error"]
+            entry["attempts"] = res.get("attempts", 0)
+            entry["succeeded"] = 0
             self.rejected.append(p["raw"])
             self.report.append(entry)
-            self._log(f"[{completed:>4}/{total}] DEAD  {host_port}  ({res['error']})", "dead")
+            self._log(
+                f"[{completed:>4}/{total}] DEAD                       "
+                f"({0:>2}/{res.get('attempts',0):<2})  {host_port}  ({res['error']})",
+                "dead",
+            )
             return
 
         d = res["data"]
@@ -300,7 +330,13 @@ class App:
             "isp": d.get("isp"),
             "asn": d.get("as"),
             "exit_ip": d.get("query"),
-            "latency_ms": res["latency_ms"],
+            "attempts": res["attempts"],
+            "succeeded": res["succeeded"],
+            "success_rate": round(res["success_rate"], 3),
+            "median_ms": res["median_ms"],
+            "min_ms": res["min_ms"],
+            "max_ms": res["max_ms"],
+            "mean_ms": res["mean_ms"],
         })
 
         keep = True
@@ -309,8 +345,10 @@ class App:
             keep, reason = False, "datacenter ASN"
         elif opts["country"] and (d.get("countryCode") or "").upper() != opts["country"]:
             keep, reason = False, f"country {d.get('countryCode')} != {opts['country']}"
-        elif opts["max_latency"] and res["latency_ms"] > opts["max_latency"]:
-            keep, reason = False, f"latency {res['latency_ms']}ms > {opts['max_latency']}ms"
+        elif opts["max_latency"] and res["median_ms"] > opts["max_latency"]:
+            keep, reason = False, f"median {res['median_ms']}ms > {opts['max_latency']}ms"
+        elif opts["min_success"] > 0 and res["success_rate"] < opts["min_success"]:
+            keep, reason = False, f"success {res['success_rate']:.0%} < {opts['min_success']:.0%}"
 
         if keep:
             self.kept.append(p["raw"])
@@ -325,7 +363,8 @@ class App:
         self.report.append(entry)
         self._log(
             f"[{completed:>4}/{total}] {verdict} {kind:<11} {d.get('countryCode','??')} "
-            f"{res['latency_ms']:>5}ms  {host_port}  {(d.get('isp') or '')[:50]}",
+            f"{res['median_ms']:>5}ms ({res['succeeded']:>2}/{res['attempts']:<2})  "
+            f"{host_port}  {(d.get('isp') or '')[:50]}",
             tag,
         )
 
@@ -335,7 +374,8 @@ class App:
         mobile = sum(1 for r in self.report if r.get("kind") == "mobile" and r["proxy"] in self.kept)
         datacenter = sum(1 for r in self.report if r.get("kind") == "datacenter")
         country_filtered = sum(1 for r in self.report if r.get("reason", "").startswith("country"))
-        latency_filtered = sum(1 for r in self.report if r.get("reason", "").startswith("latency"))
+        latency_filtered = sum(1 for r in self.report if r.get("reason", "").startswith("median"))
+        success_filtered = sum(1 for r in self.report if r.get("reason", "").startswith("success"))
         dead = sum(1 for r in self.report if not r["ok"])
 
         summary = (f"Done in {elapsed:.1f}s — Kept {len(self.kept)}  "
@@ -343,7 +383,8 @@ class App:
                    f"Dropped {len(self.rejected)}  "
                    f"(datacenter {datacenter}, dead {dead}"
                    f"{f', country {country_filtered}' if opts['country'] else ''}"
-                   f"{f', slow {latency_filtered}' if opts['max_latency'] else ''})")
+                   f"{f', slow {latency_filtered}' if opts['max_latency'] else ''}"
+                   f"{f', flaky {success_filtered}' if opts['min_success'] > 0 else ''})")
         self.summary_label.configure(text=summary)
         self._log("", "info")
         self._log(summary, "info")

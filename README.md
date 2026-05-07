@@ -93,13 +93,17 @@ Three files are written to the current directory:
 ```
 python proxy_filter.py proxies.txt [options]
 
-  -o, --output PATH      Output file for kept proxies     (default: residential.txt)
-      --rejected PATH    Output file for dropped proxies  (default: rejected.txt)
-      --report PATH      JSON report path                 (default: report.json)
-  -t, --threads N        Parallel test threads            (default: 10)
-      --timeout SEC      Per-proxy timeout                (default: 10)
-      --country XX       Only keep this 2-letter country  (e.g. US, GB, CA)
-      --max-latency MS   Drop proxies slower than this ms
+  -o, --output PATH      Output file for kept proxies         (default: residential.txt)
+      --rejected PATH    Output file for dropped proxies      (default: rejected.txt)
+      --report PATH      JSON report path                     (default: report.json)
+  -t, --threads N        Parallel test threads                (default: 10)
+      --timeout SEC      Per-proxy timeout                    (default: 10)
+  -p, --probes N         Probes per proxy, 1-10               (default: 10)
+                         Latency reported as median across probes.
+                         Bails after 3 consecutive failures.
+      --country XX       Only keep this 2-letter country      (e.g. US, GB, CA)
+      --max-latency MS   Drop proxies whose median latency exceeds this (ms)
+      --min-success F    Drop proxies with success rate below this (0.0-1.0)
       --no-mobile        Exclude mobile-carrier exit IPs (kept by default)
       --quiet            Only show the summary at the end
 ```
