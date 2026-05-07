@@ -17,13 +17,16 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: proxy-filter-windows.exe
+            cli_artifact: proxy-filter-windows.exe
+            gui_artifact: proxy-filter-gui-windows.exe
             ext: .exe
           - os: macos-latest
-            artifact: proxy-filter-macos
+            cli_artifact: proxy-filter-macos
+            gui_artifact: proxy-filter-gui-macos
             ext: ''
           - os: ubuntu-latest
-            artifact: proxy-filter-linux
+            cli_artifact: proxy-filter-linux
+            gui_artifact: proxy-filter-gui-linux
             ext: ''
 
     steps:
@@ -33,23 +36,38 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Linux Tk runtime
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Build binary
+      - name: Build CLI binary
         run: pyinstaller --onefile --name proxy-filter proxy_filter.py
 
-      - name: Rename artifact
+      - name: Build GUI binary
+        run: pyinstaller --onefile --windowed --name proxy-filter-gui proxy_filter_gui.py
+
+      - name: Rename artifacts
         shell: bash
-        run: mv "dist/proxy-filter${{ matrix.ext }}" "dist/${{ matrix.artifact }}"
+        run: |
+          mv "dist/proxy-filter${{ matrix.ext }}" "dist/${{ matrix.cli_artifact }}"
+          mv "dist/proxy-filter-gui${{ matrix.ext }}" "dist/${{ matrix.gui_artifact }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}
+          name: ${{ matrix.cli_artifact }}
+          path: dist/${{ matrix.cli_artifact }}
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.gui_artifact }}
+          path: dist/${{ matrix.gui_artifact }}
           if-no-files-found: error
 
   release:
@@ -70,22 +88,29 @@ jobs:
           body: |
             Standalone binaries — no Python install required.
 
+            ## GUI — paste-and-go (recommended for most users)
+
+            | Platform | Download |
+            |----------|----------|
+            | Windows  | `proxy-filter-gui-windows.exe` |
+            | macOS    | `proxy-filter-gui-macos` |
+            | Linux    | `proxy-filter-gui-linux` |
+
+            Double-click to open. Paste your proxy list into the textbox (or click "Load from file…"),
+            tweak settings if you want, then click **Filter Proxies**. Save the residential list
+            with one click when it's done.
+
+            ## CLI — for scripting / automation
+
             | Platform | Download |
             |----------|----------|
             | Windows  | `proxy-filter-windows.exe` |
             | macOS    | `proxy-filter-macos` |
             | Linux    | `proxy-filter-linux` |
 
-            ## Quick start
-
-            **Windows:** download `proxy-filter-windows.exe`, place it next to your `proxies.txt`, then in a terminal:
             ```
             proxy-filter-windows.exe proxies.txt --country US
-            ```
-
-            **macOS / Linux:** `chmod +x proxy-filter-macos` (or `-linux`) and run:
-            ```
-            ./proxy-filter-macos proxies.txt --country US
+            ./proxy-filter-macos proxies.txt --country US     # chmod +x first
             ```
 
             See the [README](https://github.com/cravinos/residential-proxy-filter#readme) for all options.

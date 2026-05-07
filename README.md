@@ -17,15 +17,26 @@ known datacenter ranges (AWS, GCP, OVH, Hetzner, DigitalOcean, etc.).
 ## Download (no Python required)
 
 Prebuilt standalone binaries are attached to every release —
-**[grab the latest from the Releases page](https://github.com/cravinos/residential-proxy-filter/releases/latest)**:
+**[grab the latest from the Releases page](https://github.com/cravinos/residential-proxy-filter/releases/latest)**.
+
+### GUI — paste-and-go (easiest)
+
+| Platform | File |
+|----------|------|
+| Windows  | `proxy-filter-gui-windows.exe` |
+| macOS    | `proxy-filter-gui-macos` |
+| Linux    | `proxy-filter-gui-linux` |
+
+Double-click to open. Paste your proxies into the textbox (or click "Load from file…"),
+adjust settings, click **Filter Proxies**. Save the residential list with one click.
+
+### CLI — for scripting / automation
 
 | Platform | File |
 |----------|------|
 | Windows  | `proxy-filter-windows.exe` |
 | macOS    | `proxy-filter-macos` |
 | Linux    | `proxy-filter-linux` |
-
-Drop the binary next to your `proxies.txt` and run it — no install, no Python.
 
 ```bat
 proxy-filter-windows.exe proxies.txt --country US
