@@ -14,7 +14,28 @@ known datacenter ranges (AWS, GCP, OVH, Hetzner, DigitalOcean, etc.).
 - Concurrent testing with a thread pool.
 - Free — no API key needed (ip-api.com free tier).
 
-## Quick start (Windows)
+## Download (no Python required)
+
+Prebuilt standalone binaries are attached to every release —
+**[grab the latest from the Releases page](https://github.com/cravinos/residential-proxy-filter/releases/latest)**:
+
+| Platform | File |
+|----------|------|
+| Windows  | `proxy-filter-windows.exe` |
+| macOS    | `proxy-filter-macos` |
+| Linux    | `proxy-filter-linux` |
+
+Drop the binary next to your `proxies.txt` and run it — no install, no Python.
+
+```bat
+proxy-filter-windows.exe proxies.txt --country US
+```
+
+```bash
+chmod +x proxy-filter-macos && ./proxy-filter-macos proxies.txt --country US
+```
+
+## Quick start (Windows, run from source)
 
 1. Install Python 3.9+ from <https://www.python.org/downloads/> (check **"Add Python to PATH"** during install).
 2. Download or clone this repo.

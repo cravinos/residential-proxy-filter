@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: proxy-filter-windows.exe
+            ext: .exe
+          - os: macos-latest
+            artifact: proxy-filter-macos
+            ext: ''
+          - os: ubuntu-latest
+            artifact: proxy-filter-linux
+            ext: ''
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build binary
+        run: pyinstaller --onefile --name proxy-filter proxy_filter.py
+
+      - name: Rename artifact
+        shell: bash
+        run: mv "dist/proxy-filter${{ matrix.ext }}" "dist/${{ matrix.artifact }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          body: |
+            Standalone binaries — no Python install required.
+
+            | Platform | Download |
+            |----------|----------|
+            | Windows  | `proxy-filter-windows.exe` |
+            | macOS    | `proxy-filter-macos` |
+            | Linux    | `proxy-filter-linux` |
+
+            ## Quick start
+
+            **Windows:** download `proxy-filter-windows.exe`, place it next to your `proxies.txt`, then in a terminal:
+            ```
+            proxy-filter-windows.exe proxies.txt --country US
+            ```
+
+            **macOS / Linux:** `chmod +x proxy-filter-macos` (or `-linux`) and run:
+            ```
+            ./proxy-filter-macos proxies.txt --country US
+            ```
+
+            See the [README](https://github.com/cravinos/residential-proxy-filter#readme) for all options.
