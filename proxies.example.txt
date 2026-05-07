@@ -1,0 +1,17 @@
+# Residential Proxy Filter — example input file
+# One proxy per line. Lines starting with # are ignored.
+# Supported formats:
+
+# host:port
+1.2.3.4:8080
+
+# host:port:user:pass
+5.6.7.8:8080:myuser:mypass
+
+# user:pass@host:port
+myuser:mypass@9.10.11.12:8080
+
+# scheme://[user:pass@]host:port  (scheme = http, https, socks5)
+http://13.14.15.16:3128
+socks5://17.18.19.20:1080
+http://user:pass@gateway.smartproxy.com:7000
